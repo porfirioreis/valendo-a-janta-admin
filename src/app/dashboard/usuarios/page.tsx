@@ -1,16 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
 import { Search, Ban, Trash2, CheckCircle } from "lucide-react";
+
+// Domínio do app (onde estão as imagens dos avatares)
+const GAME_URL = "https://valendo-a-janta.vercel.app";
 
 interface AppUser {
   id: string;
-  display_name: string;
   email: string;
-  created_at: string;
+  nome: string | null;
+  nomeGuerra: string | null;
+  avatar: string | null;
+  avatarNome: string | null;
+  createdAt: string;
+  lastSignIn: string | null;
   banned: boolean;
-  games_played: number;
 }
 
 export default function UsuariosPage() {
@@ -19,34 +24,44 @@ export default function UsuariosPage() {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
 
+  async function fetchUsers() {
+    const res = await fetch("/api/users");
+    const json = await res.json();
+    setUsers(json.users ?? []);
+    setFiltered(json.users ?? []);
+    setLoading(false);
+  }
+
   useEffect(() => {
-    async function fetchUsers() {
-      const { data } = await supabase
-        .from("profiles")
-        .select("*")
-        .order("created_at", { ascending: false });
-      setUsers(data ?? []);
-      setFiltered(data ?? []);
-      setLoading(false);
-    }
     fetchUsers();
   }, []);
 
   useEffect(() => {
     const term = search.toLowerCase();
-    setFiltered(users.filter((u) =>
-      u.display_name?.toLowerCase().includes(term) || u.email?.toLowerCase().includes(term)
-    ));
+    setFiltered(
+      users.filter(
+        (u) =>
+          u.nome?.toLowerCase().includes(term) ||
+          u.nomeGuerra?.toLowerCase().includes(term) ||
+          u.email?.toLowerCase().includes(term)
+      )
+    );
   }, [search, users]);
 
   const toggleBan = async (user: AppUser) => {
-    await supabase.from("profiles").update({ banned: !user.banned }).eq("id", user.id);
-    setUsers((prev) => prev.map((u) => u.id === user.id ? { ...u, banned: !u.banned } : u));
+    await fetch(`/api/users/${user.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ banned: !user.banned }),
+    });
+    setUsers((prev) =>
+      prev.map((u) => (u.id === user.id ? { ...u, banned: !u.banned } : u))
+    );
   };
 
   const deleteUser = async (userId: string) => {
     if (!confirm("Tem certeza que deseja excluir este usuário?")) return;
-    await supabase.from("profiles").delete().eq("id", userId);
+    await fetch(`/api/users/${userId}`, { method: "DELETE" });
     setUsers((prev) => prev.filter((u) => u.id !== userId));
   };
 
@@ -62,7 +77,7 @@ export default function UsuariosPage() {
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar por nome ou e-mail..."
+          placeholder="Buscar por nome, nome de guerra ou e-mail..."
           className="w-full max-w-sm bg-gray-900 border border-gray-800 rounded-lg pl-9 pr-4 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-orange-500"
         />
       </div>
@@ -71,8 +86,9 @@ export default function UsuariosPage() {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-gray-800">
-              <th className="text-left px-6 py-3 text-gray-400 font-medium">Usuário</th>
-              <th className="text-left px-6 py-3 text-gray-400 font-medium">Partidas</th>
+              <th className="text-left px-6 py-3 text-gray-400 font-medium">Jogador</th>
+              <th className="text-left px-6 py-3 text-gray-400 font-medium">Nome</th>
+              <th className="text-left px-6 py-3 text-gray-400 font-medium">Avatar</th>
               <th className="text-left px-6 py-3 text-gray-400 font-medium">Cadastro</th>
               <th className="text-left px-6 py-3 text-gray-400 font-medium">Status</th>
               <th className="text-right px-6 py-3 text-gray-400 font-medium">Ações</th>
@@ -80,23 +96,36 @@ export default function UsuariosPage() {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={5} className="px-6 py-12 text-center text-gray-500">Carregando...</td></tr>
+              <tr><td colSpan={6} className="px-6 py-12 text-center text-gray-500">Carregando...</td></tr>
             ) : filtered.length === 0 ? (
-              <tr><td colSpan={5} className="px-6 py-12 text-center text-gray-500">
+              <tr><td colSpan={6} className="px-6 py-12 text-center text-gray-500">
                 {users.length === 0 ? "Nenhum usuário cadastrado ainda." : "Nenhum resultado encontrado."}
               </td></tr>
             ) : (
               filtered.map((user) => (
                 <tr key={user.id} className="border-b border-gray-800/50 hover:bg-gray-800/30 transition-colors">
                   <td className="px-6 py-4">
-                    <div>
-                      <p className="font-medium text-white">{user.display_name || "Sem nome"}</p>
-                      <p className="text-gray-500 text-xs">{user.email}</p>
+                    <div className="flex items-center gap-3">
+                      {user.avatar ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={`${GAME_URL}/avatares/${user.avatar}`}
+                          alt={user.avatarNome ?? ""}
+                          className="w-9 h-9 rounded-lg object-cover bg-gray-800"
+                        />
+                      ) : (
+                        <div className="w-9 h-9 rounded-lg bg-gray-800 flex items-center justify-center text-gray-600 text-xs">—</div>
+                      )}
+                      <div>
+                        <p className="font-medium text-white">{user.nomeGuerra || "(sem nome de guerra)"}</p>
+                        <p className="text-gray-500 text-xs">{user.email}</p>
+                      </div>
                     </div>
                   </td>
-                  <td className="px-6 py-4 text-gray-300">{user.games_played ?? 0}</td>
+                  <td className="px-6 py-4 text-gray-300">{user.nome || "—"}</td>
+                  <td className="px-6 py-4 text-gray-400 text-xs">{user.avatarNome || "—"}</td>
                   <td className="px-6 py-4 text-gray-400 text-xs">
-                    {new Date(user.created_at).toLocaleDateString("pt-BR")}
+                    {new Date(user.createdAt).toLocaleDateString("pt-BR")}
                   </td>
                   <td className="px-6 py-4">
                     {user.banned ? (

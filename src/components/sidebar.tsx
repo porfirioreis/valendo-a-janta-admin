@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, Users, Gamepad2, Settings, LogOut } from "lucide-react";
+import { LayoutDashboard, Users, Gamepad2, Settings, LogOut, ClipboardList } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 
 const navItems = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/dashboard/usuarios", label: "Usuários", icon: Users },
   { href: "/dashboard/partidas", label: "Partidas", icon: Gamepad2 },
+  { href: "/dashboard/log-questoes", label: "LOG de Questões", icon: ClipboardList },
   { href: "/dashboard/configuracoes", label: "Configurações", icon: Settings },
 ];
 

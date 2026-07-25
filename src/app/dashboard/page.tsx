@@ -37,28 +37,32 @@ export default function DashboardPage() {
   useEffect(() => {
     async function fetchStats() {
       try {
-        const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+        const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
 
-        const [
-          { count: totalUsers },
-          { count: activeUsers },
-          { count: totalGames },
-          { count: gamesThisWeek },
-        ] = await Promise.all([
-          supabase.from("profiles").select("*", { count: "exact", head: true }),
-          supabase.from("profiles").select("*", { count: "exact", head: true }).gte("last_active", weekAgo),
+        // Usuários reais vêm do Supabase Auth (via API do admin)
+        const res = await fetch("/api/users");
+        const json = await res.json();
+        const users: { lastSignIn: string | null }[] = json.users ?? [];
+        const totalUsers = users.length;
+        const activeUsers = users.filter(
+          (u) => u.lastSignIn && new Date(u.lastSignIn).getTime() >= weekAgo
+        ).length;
+
+        // Partidas ainda vêm da tabela games
+        const weekAgoIso = new Date(weekAgo).toISOString();
+        const [{ count: totalGames }, { count: gamesThisWeek }] = await Promise.all([
           supabase.from("games").select("*", { count: "exact", head: true }),
-          supabase.from("games").select("*", { count: "exact", head: true }).gte("created_at", weekAgo),
+          supabase.from("games").select("*", { count: "exact", head: true }).gte("created_at", weekAgoIso),
         ]);
 
         setStats({
-          totalUsers: totalUsers ?? 0,
-          activeUsers: activeUsers ?? 0,
+          totalUsers,
+          activeUsers,
           totalGames: totalGames ?? 0,
           gamesThisWeek: gamesThisWeek ?? 0,
         });
       } catch {
-        // Supabase não configurado ainda
+        // Falha ao carregar — mantém zeros
       } finally {
         setLoading(false);
       }
