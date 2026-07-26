@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
 import { apiFetch } from "@/lib/api-fetch";
-import { RefreshCw, Database, CheckCircle, Pencil, X, Save, Search, ChevronDown, ListChecks, SlidersHorizontal, Eraser, Trash2 } from "lucide-react";
+import { RefreshCw, Database, CheckCircle, Pencil, X, Save, Search, ChevronDown, ListChecks, SlidersHorizontal, Eraser, Trash2, ArrowDownUp } from "lucide-react";
 
 interface Question {
   id: string;
@@ -33,6 +33,17 @@ const DIFFICULTIES: { value: string; label: string; className: string }[] = [
 
 const difficultyLabel: Record<string, string> = Object.fromEntries(
   DIFFICULTIES.map((d) => [d.value, d.label])
+);
+
+const SORT_OPTIONS: { value: string; label: string }[] = [
+  { value: "mais_jogadas", label: "Mais jogadas" },
+  { value: "menos_jogadas", label: "Menos jogadas" },
+  { value: "maior_acerto", label: "Maior taxa de acerto" },
+  { value: "menor_acerto", label: "Menor taxa de acerto" },
+];
+
+const sortLabel: Record<string, string> = Object.fromEntries(
+  SORT_OPTIONS.map((o) => [o.value, o.label])
 );
 
 const letters = ["a", "b", "c", "d"] as const;
@@ -67,6 +78,8 @@ export default function BancoQuestoesPage() {
   const [minRate, setMinRate] = useState<string>("0");
   const [maxRate, setMaxRate] = useState<string>("100");
   const [search, setSearch] = useState<string>("");
+  const [sortBy, setSortBy] = useState<string>("");
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
 
   // Seleção de questões (para ações em lote)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -156,6 +169,10 @@ export default function BancoQuestoesPage() {
     setter(next);
   };
 
+  const allCategoriesSelected =
+    categories.length > 0 && categories.every((c) => selectedCategories.has(c));
+  const allDifficultiesSelected = DIFFICULTIES.every((d) => selectedDifficulties.has(d.value));
+
   const min = Math.max(0, Math.min(100, Number(minRate) || 0));
   const max = Math.max(0, Math.min(100, maxRate === "" ? 100 : Number(maxRate) || 0));
   // Faixa inválida (mín > máx) não filtra — mostra o aviso e mantém a lista.
@@ -164,11 +181,12 @@ export default function BancoQuestoesPage() {
   const term = normalize(search.trim());
 
   const filtered = useMemo(() => {
+    // Nada é exibido enquanto não houver ao menos uma categoria E uma dificuldade.
+    if (selectedCategories.size === 0 || selectedDifficulties.size === 0) return [];
+
     return questions.filter((q) => {
-      if (selectedCategories.size > 0 && (!q.category || !selectedCategories.has(q.category)))
-        return false;
-      if (selectedDifficulties.size > 0 && (!q.difficulty || !selectedDifficulties.has(q.difficulty)))
-        return false;
+      if (!q.category || !selectedCategories.has(q.category)) return false;
+      if (!q.difficulty || !selectedDifficulties.has(q.difficulty)) return false;
 
       const rate = rateOf(q.id);
       if (rateFilterActive) {
@@ -185,6 +203,28 @@ export default function BancoQuestoesPage() {
       return true;
     });
   }, [questions, selectedCategories, selectedDifficulties, rateOf, rateFilterActive, min, max, term]);
+
+  // Ordenação (dropdown). Questões sem respostas vão para o fim nas ordenações
+  // por taxa de acerto.
+  const sorted = useMemo(() => {
+    const arr = [...filtered];
+    const totalOf = (id: string) => statsMap[id]?.total ?? 0;
+    switch (sortBy) {
+      case "mais_jogadas":
+        arr.sort((a, b) => totalOf(b.id) - totalOf(a.id));
+        break;
+      case "menos_jogadas":
+        arr.sort((a, b) => totalOf(a.id) - totalOf(b.id));
+        break;
+      case "maior_acerto":
+        arr.sort((a, b) => (rateOf(b.id) ?? -1) - (rateOf(a.id) ?? -1));
+        break;
+      case "menor_acerto":
+        arr.sort((a, b) => (rateOf(a.id) ?? 101) - (rateOf(b.id) ?? 101));
+        break;
+    }
+    return arr;
+  }, [filtered, sortBy, statsMap, rateOf]);
 
   const clearFilters = () => {
     setSelectedCategories(new Set());
@@ -402,14 +442,25 @@ export default function BancoQuestoesPage() {
         <div className="bg-gray-900 border border-gray-800 rounded-2xl p-5">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-bold text-white uppercase tracking-wide">Categorias</h2>
-            {selectedCategories.size > 0 && (
+            <div className="flex items-center gap-2">
               <button
-                onClick={() => setSelectedCategories(new Set())}
-                className="text-xs text-gray-500 hover:text-gray-300"
+                onClick={() =>
+                  setSelectedCategories(allCategoriesSelected ? new Set() : new Set(categories))
+                }
+                disabled={categories.length === 0}
+                className="text-xs text-orange-400 hover:text-orange-300 disabled:opacity-40"
               >
-                limpar
+                {allCategoriesSelected ? "Desmarcar todas" : "Marcar todas"}
               </button>
-            )}
+              {selectedCategories.size > 0 && !allCategoriesSelected && (
+                <button
+                  onClick={() => setSelectedCategories(new Set())}
+                  className="text-xs text-gray-500 hover:text-gray-300"
+                >
+                  limpar
+                </button>
+              )}
+            </div>
           </div>
           {categories.length === 0 ? (
             <p className="text-xs text-gray-600">Nenhuma categoria cadastrada.</p>
@@ -444,14 +495,26 @@ export default function BancoQuestoesPage() {
         <div className="bg-gray-900 border border-gray-800 rounded-2xl p-5">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-bold text-white uppercase tracking-wide">Dificuldades</h2>
-            {selectedDifficulties.size > 0 && (
+            <div className="flex items-center gap-2">
               <button
-                onClick={() => setSelectedDifficulties(new Set())}
-                className="text-xs text-gray-500 hover:text-gray-300"
+                onClick={() =>
+                  setSelectedDifficulties(
+                    allDifficultiesSelected ? new Set() : new Set(DIFFICULTIES.map((d) => d.value))
+                  )
+                }
+                className="text-xs text-orange-400 hover:text-orange-300"
               >
-                limpar
+                {allDifficultiesSelected ? "Desmarcar todas" : "Marcar todas"}
               </button>
-            )}
+              {selectedDifficulties.size > 0 && !allDifficultiesSelected && (
+                <button
+                  onClick={() => setSelectedDifficulties(new Set())}
+                  className="text-xs text-gray-500 hover:text-gray-300"
+                >
+                  limpar
+                </button>
+              )}
+            </div>
           </div>
           <div className="space-y-1.5">
             {DIFFICULTIES.map((d) => {
@@ -613,6 +676,53 @@ export default function BancoQuestoesPage() {
             </>
           )}
 
+          {/* Ordenação */}
+          <div className="relative">
+            <button
+              onClick={() => setSortMenuOpen((o) => !o)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-gray-800 text-gray-300 hover:bg-gray-700 transition-colors"
+            >
+              <ArrowDownUp size={13} />
+              {sortBy ? sortLabel[sortBy] : "Ordenar"}
+              <ChevronDown size={13} />
+            </button>
+            {sortMenuOpen && (
+              <>
+                <div className="fixed inset-0 z-10" onClick={() => setSortMenuOpen(false)} />
+                <div className="absolute right-0 mt-1 z-20 w-52 bg-gray-900 border border-gray-700 rounded-lg shadow-xl py-1">
+                  {SORT_OPTIONS.map((o) => (
+                    <button
+                      key={o.value}
+                      onClick={() => {
+                        setSortBy(o.value);
+                        setSortMenuOpen(false);
+                      }}
+                      className={`flex items-center w-full text-left px-3 py-2 text-sm hover:bg-gray-800 transition-colors ${
+                        sortBy === o.value ? "text-orange-400" : "text-gray-300"
+                      }`}
+                    >
+                      {o.label}
+                    </button>
+                  ))}
+                  {sortBy && (
+                    <>
+                      <div className="my-1 border-t border-gray-800" />
+                      <button
+                        onClick={() => {
+                          setSortBy("");
+                          setSortMenuOpen(false);
+                        }}
+                        className="flex items-center w-full text-left px-3 py-2 text-sm text-gray-500 hover:bg-gray-800 transition-colors"
+                      >
+                        Sem ordenação
+                      </button>
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+
           {/* Marcar todas as visíveis */}
           <button
             onClick={markAllVisible}
@@ -639,13 +749,18 @@ export default function BancoQuestoesPage() {
           <div className="w-4 h-4 border-2 border-orange-500 border-t-transparent rounded-full animate-spin" />
           Carregando...
         </div>
+      ) : selectedCategories.size === 0 || selectedDifficulties.size === 0 ? (
+        <div className="text-center text-gray-500 py-16">
+          Selecione ao menos uma <span className="text-gray-300">categoria</span> e uma{" "}
+          <span className="text-gray-300">dificuldade</span> para ver as questões.
+        </div>
       ) : filtered.length === 0 ? (
         <div className="text-center text-gray-500 py-16">
           Nenhuma questão dentro dos filtros selecionados.
         </div>
       ) : (
         <div className="space-y-3">
-          {filtered.map((q) => {
+          {sorted.map((q) => {
             const s = statsMap[q.id];
             const total = s?.total ?? 0;
             const votes = s?.votes ?? {};
