@@ -13,8 +13,13 @@ interface Question {
   answer_c: string;
   answer_d: string;
   correct: string;
+  explanation: string | null;
   category: string | null;
+  subcategory: string | null;
+  subcategory_class: string | null;
   difficulty: string | null;
+  source_id: string | null;
+  created_at: string;
 }
 
 interface Stat {
@@ -64,6 +69,12 @@ interface EditForm {
   answer_c: string;
   answer_d: string;
   correct: string;
+  explanation: string;
+  category: string;
+  subcategory: string;
+  subcategory_class: string;
+  difficulty: string;
+  source_id: string;
 }
 
 export default function BancoQuestoesPage() {
@@ -98,7 +109,7 @@ export default function BancoQuestoesPage() {
 
     const { data: qData } = await supabase
       .from("questions")
-      .select("id, question, answer_a, answer_b, answer_c, answer_d, correct, category, difficulty")
+      .select("id, question, answer_a, answer_b, answer_c, answer_d, correct, explanation, category, subcategory, subcategory_class, difficulty, source_id, created_at")
       .order("category", { ascending: true });
 
     const list = (qData ?? []) as Question[];
@@ -134,7 +145,10 @@ export default function BancoQuestoesPage() {
     setLoading(false);
   }, []);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => void fetchData(), 0);
+    return () => window.clearTimeout(timer);
+  }, [fetchData]);
 
   // Categorias exibidas: a tabela `categorias` (tempo real) é a fonte principal.
   // Enquanto a tabela não existir, usa as categorias distintas das questões.
@@ -382,6 +396,12 @@ export default function BancoQuestoesPage() {
       answer_c: q.answer_c,
       answer_d: q.answer_d,
       correct: q.correct,
+      explanation: q.explanation ?? "",
+      category: q.category ?? "",
+      subcategory: q.subcategory ?? "",
+      subcategory_class: q.subcategory_class ?? "",
+      difficulty: q.difficulty ?? "",
+      source_id: q.source_id ?? "",
     });
   };
 
@@ -406,8 +426,10 @@ export default function BancoQuestoesPage() {
         setSaveError(json.error ?? "Falha ao salvar.");
         return;
       }
-      // Atualiza a lista local com a questão salva
-      setQuestions((prev) => prev.map((q) => (q.id === editing.id ? { ...q, ...form } : q)));
+      // Usa o registro retornado pelo Supabase para manter todos os campos sincronizados.
+      setQuestions((prev) =>
+        prev.map((q) => (q.id === editing.id ? (json.question as Question) : q))
+      );
       closeEdit();
     } catch (e) {
       setSaveError(e instanceof Error ? e.message : "Erro inesperado.");
@@ -796,6 +818,11 @@ export default function BancoQuestoesPage() {
                         {q.category}
                       </span>
                     )}
+                    {q.subcategory && (
+                      <span className="text-xs px-2 py-1 rounded-full bg-indigo-500/15 text-indigo-400">
+                        {q.subcategory}{q.subcategory_class ? ` · ${q.subcategory_class}` : ""}
+                      </span>
+                    )}
                     {q.difficulty && (
                       <span className="text-xs px-2 py-1 rounded-full bg-gray-800 text-gray-300">
                         {difficultyLabel[q.difficulty] ?? q.difficulty}
@@ -858,10 +885,23 @@ export default function BancoQuestoesPage() {
                   })}
                 </div>
 
+                {q.explanation && (
+                  <div className="mt-3 rounded-lg border border-gray-800 bg-gray-950/50 px-3 py-2">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-gray-500">
+                      Explicação
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-gray-300">{q.explanation}</p>
+                  </div>
+                )}
+
                 <p className="text-[11px] text-gray-500 mt-3">
                   {total > 0
                     ? `${total} resposta${total === 1 ? "" : "s"} registrada${total === 1 ? "" : "s"}`
                     : "Nenhuma resposta registrada ainda"}
+                  {q.source_id ? ` · Fonte: ${q.source_id}` : ""}
+                  {q.created_at
+                    ? ` · Criada em ${new Intl.DateTimeFormat("pt-BR").format(new Date(q.created_at))}`
+                    : ""}
                 </p>
               </div>
             );
@@ -933,6 +973,76 @@ export default function BancoQuestoesPage() {
                 </div>
               );
             })}
+
+            <div className="mt-4">
+              <label className="block text-xs text-gray-400 mb-1">Explicação</label>
+              <textarea
+                value={form.explanation}
+                onChange={(e) => setForm({ ...form, explanation: e.target.value })}
+                rows={3}
+                placeholder="Explique por que a alternativa está correta"
+                className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+              />
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">Categoria</label>
+                <input
+                  value={form.category}
+                  onChange={(e) => setForm({ ...form, category: e.target.value })}
+                  list="question-categories"
+                  className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+                />
+                <datalist id="question-categories">
+                  {categories.map((category) => (
+                    <option key={category} value={category} />
+                  ))}
+                </datalist>
+              </div>
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">Dificuldade</label>
+                <select
+                  value={form.difficulty}
+                  onChange={(e) => setForm({ ...form, difficulty: e.target.value })}
+                  className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+                >
+                  <option value="">Sem dificuldade</option>
+                  {DIFFICULTIES.map((difficulty) => (
+                    <option key={difficulty.value} value={difficulty.value}>
+                      {difficulty.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">Subcategoria</label>
+                <input
+                  value={form.subcategory}
+                  onChange={(e) => setForm({ ...form, subcategory: e.target.value })}
+                  placeholder="Ex: Continentes e oceanos"
+                  className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-400 mb-1">Classe</label>
+                <input
+                  value={form.subcategory_class}
+                  onChange={(e) => setForm({ ...form, subcategory_class: e.target.value })}
+                  placeholder="Ex: A"
+                  className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs text-gray-400 mb-1">ID da fonte</label>
+                <input
+                  value={form.source_id}
+                  onChange={(e) => setForm({ ...form, source_id: e.target.value })}
+                  placeholder="Identificador da origem da questão"
+                  className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+                />
+              </div>
+            </div>
 
             {saveError && <p className="text-sm text-red-400 mt-2">{saveError}</p>}
 
