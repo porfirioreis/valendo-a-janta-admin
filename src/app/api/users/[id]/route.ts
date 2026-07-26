@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { requireAdmin } from "@/lib/auth-guard";
 
 // Excluir usuário
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const gate = await requireAdmin(req);
+  if (!gate.ok) return gate.response;
+
   const { id } = await params;
   const { error } = await supabaseAdmin.auth.admin.deleteUser(id);
   if (error) {
@@ -19,6 +23,9 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const gate = await requireAdmin(req);
+  if (!gate.ok) return gate.response;
+
   const { id } = await params;
   const { banned } = await req.json();
   const { error } = await supabaseAdmin.auth.admin.updateUserById(id, {

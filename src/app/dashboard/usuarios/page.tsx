@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Search, Ban, Trash2, CheckCircle } from "lucide-react";
+import { apiFetch } from "@/lib/api-fetch";
 
 // Domínio do app (onde estão as imagens dos avatares)
 const GAME_URL = "https://valendo-a-janta.vercel.app";
@@ -25,7 +26,7 @@ export default function UsuariosPage() {
   const [loading, setLoading] = useState(true);
 
   async function fetchUsers() {
-    const res = await fetch("/api/users");
+    const res = await apiFetch("/api/users");
     const json = await res.json();
     setUsers(json.users ?? []);
     setFiltered(json.users ?? []);
@@ -49,7 +50,7 @@ export default function UsuariosPage() {
   }, [search, users]);
 
   const toggleBan = async (user: AppUser) => {
-    await fetch(`/api/users/${user.id}`, {
+    await apiFetch(`/api/users/${user.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ banned: !user.banned }),
@@ -61,7 +62,7 @@ export default function UsuariosPage() {
 
   const deleteUser = async (userId: string) => {
     if (!confirm("Tem certeza que deseja excluir este usuário?")) return;
-    await fetch(`/api/users/${userId}`, { method: "DELETE" });
+    await apiFetch(`/api/users/${userId}`, { method: "DELETE" });
     setUsers((prev) => prev.filter((u) => u.id !== userId));
   };
 
